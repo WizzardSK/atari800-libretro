@@ -1,0 +1,76 @@
+diff --git a/libretro-common/formats/pdf/rpdf.c b/libretro-common/formats/pdf/rpdf.c
+index 7a8c44aa..c1b815c4 100644
+--- a/libretro-common/formats/pdf/rpdf.c
++++ b/libretro-common/formats/pdf/rpdf.c
+@@ -3069,25 +3069,25 @@ static uint32_t *rpdf_render_scaled(const rpdf_t *p,unsigned page,int *width,int
+          {
+             if (path.active && (path.current.x!=path.start.x || path.current.y!=path.start.y))
+             {
+-               if (!rpdf_edge_to(&path,path.start)) goto fail;
++               if (!rpdf_edge_to(&path,&path.start)) goto fail;
+                path.edges[path.count-1].implicit=1;
+             }
+             path.active=1; path.start=path.current=pts[0];
+-            if (rect && (!rpdf_edge_to(&path,pts[1]) || !rpdf_edge_to(&path,pts[2]) ||
+-                    !rpdf_edge_to(&path,pts[3]) || !rpdf_edge_to(&path,pts[0]))) goto fail;
++            if (rect && (!rpdf_edge_to(&path,&pts[1]) || !rpdf_edge_to(&path,&pts[2]) ||
++                    !rpdf_edge_to(&path,&pts[3]) || !rpdf_edge_to(&path,&pts[0]))) goto fail;
+          }
+-         else if (*token=='l') { if (!rpdf_edge_to(&path,pts[0])) goto fail; }
++         else if (*token=='l') { if (!rpdf_edge_to(&path,&pts[0])) goto fail; }
+          else if (!rpdf_cubic(&path,*token=='v' ? path.current : pts[0],
+                    *token=='c' || *token=='y' ? pts[1] : pts[0],pts[count-1],0)) goto fail;
+       }
+       else if (s-token==1 && *token=='h' && !n)
+-      { if (path.active && !rpdf_edge_to(&path,path.start)) goto fail; }
++      { if (path.active && !rpdf_edge_to(&path,&path.start)) goto fail; }
+       else if (!n && (*token=='W') && (s-token==1 || (s-token==2 && token[1]=='*')))
+          pending_clip=s-token==2 ? 2 : 1;
+       else if (!n && ((s-token==1 && strchr("nfFSBsb",*token)) ||
+                (s-token==2 && strchr("fBb",*token) && token[1]=='*')))
+       {
+-         if (*token!='S' && path.active && !rpdf_edge_to(&path,path.start)) goto fail;
++         if (*token!='S' && path.active && !rpdf_edge_to(&path,&path.start)) goto fail;
+          if (strchr("fFBb",*token) && !rpdf_fill_path(&path,state->clip,pixels,w,h,state->color,
+                   state->alpha,state->blend,s-token==2)) goto fail;
+          if (strchr("SsBb",*token))
+diff --git a/libretro-common/formats/pdf/rpdf_path.h b/libretro-common/formats/pdf/rpdf_path.h
+index 9939627e..9bb23a48 100644
+--- a/libretro-common/formats/pdf/rpdf_path.h
++++ b/libretro-common/formats/pdf/rpdf_path.h
+@@ -33,10 +33,12 @@ struct rpdf_path {
+    int active;
+ };
+ 
+-static int rpdf_edge_to(struct rpdf_path *path,struct rpdf_point point)
++/* point by reference: the PS2's GCC (R5900, soft doubles) crashes in its
++ * register allocator on this function when the point comes by value */
++static int rpdf_edge_to(struct rpdf_path *path,const struct rpdf_point *point)
+ {
+    if (!path->active) return 0;
+-   if (point.x!=path->current.x || point.y!=path->current.y)
++   if (point->x!=path->current.x || point->y!=path->current.y)
+    {
+       struct rpdf_edge *edge;
+       if (path->count==path->capacity)
+@@ -48,9 +50,9 @@ static int rpdf_edge_to(struct rpdf_path *path,struct rpdf_point point)
+          path->edges=edge; path->capacity=cap;
+       }
+       edge=path->edges+path->count++;
+-      edge->a=path->current; edge->b=point; edge->implicit=0;
++      edge->a=path->current; edge->b=*point; edge->implicit=0;
+    }
+-   path->current=point;
++   path->current=*point;
+    return 1;
+ }
+ 
+@@ -66,7 +68,7 @@ static int rpdf_cubic(struct rpdf_path *path,struct rpdf_point p1,
+    struct rpdf_point p0=path->current;
+    double error=fabs(3*p1.x-2*p0.x-p3.x)+fabs(3*p1.y-2*p0.y-p3.y)
+       +fabs(3*p2.x-p0.x-2*p3.x)+fabs(3*p2.y-p0.y-2*p3.y);
+-   if (depth>=10 || error<1.5) return rpdf_edge_to(path,p3);
++   if (depth>=10 || error<1.5) return rpdf_edge_to(path,&p3);
+    {
+       struct rpdf_point a=rpdf_mid(p0,p1), b=rpdf_mid(p1,p2), c=rpdf_mid(p2,p3);
+       struct rpdf_point d=rpdf_mid(a,b), e=rpdf_mid(b,c);
