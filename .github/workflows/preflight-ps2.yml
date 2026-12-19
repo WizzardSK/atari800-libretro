@@ -17,7 +17,9 @@ jobs:
             cp atari800_libretro_ps2.a /tmp/ra/libretro_ps2.a
             cd /tmp/ra
             make -f Makefile.ps2 libretro-common/formats/pdf/rpdf.o > /tmp/pdf.log 2>&1; echo pdf-O3=$?; grep -E "In function|rpdf.c:[0-9]+" /tmp/pdf.log | head -5
-            printf "\n# PS2 GCC crashes in LRA on rpdf.c at -O3 and -O1\nlibretro-common/formats/pdf/rpdf.o: OPTIMIZE_LV := -O0\n" >> Makefile.ps2
+            sed -i "s/   if (point.x!=path->current.x || point.y!=path->current.y)/   if (memcmp(\&point,\&path->current,sizeof(point)))/" libretro-common/formats/pdf/rpdf_path.h
+            grep -n "memcmp(&point" libretro-common/formats/pdf/rpdf_path.h
+            make -f Makefile.ps2 libretro-common/formats/pdf/rpdf.o > /tmp/pdf2.log 2>&1; echo pdf-memcmp=$?; grep -E "In function|error" /tmp/pdf2.log | head -5
             make -f Makefile.ps2 release -j$(nproc) > /tmp/ra.log 2>&1; echo ra=$?
             grep -E "undefined reference|multiple definition|error" /tmp/ra.log | sed "s/.*: //" | sort | uniq -c | sort -rn | head -40
             tail -8 /tmp/ra.log; ls -l retroarchps2.elf
