@@ -1,0 +1,21 @@
+name: preflight ps2
+on:
+  push:
+    branches: [preflight-ps2]
+jobs:
+  ps2:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm --user root -v $PWD:/src -w /src reallibretroretroarch/libretro-build-ps2:latest bash -c '
+            git config --global --add safe.directory "*"
+            make -j$(nproc) platform=ps2 > /tmp/core.log 2>&1; echo core=$?
+            grep -E "error|Error [0-9]" /tmp/core.log | head -30; tail -3 /tmp/core.log
+            ls -l atari800_libretro_ps2.a || exit 0
+            git clone -q --depth 1 https://github.com/libretro/RetroArch.git /tmp/ra
+            cp atari800_libretro_ps2.a /tmp/ra/libretro_ps2.a
+            cd /tmp/ra && make -f Makefile.ps2 release -j$(nproc) > /tmp/ra.log 2>&1; echo ra=$?
+            grep -E "undefined reference|multiple definition|error" /tmp/ra.log | sed "s/.*: //" | sort | uniq -c | sort -rn | head -40
+            tail -8 /tmp/ra.log; ls -l retroarchps2.elf
+          '
